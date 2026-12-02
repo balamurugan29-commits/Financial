@@ -32,8 +32,18 @@ function buildQuery(userId, { startDate, endDate, type, category } = {}) {
   return filter;
 }
 
-function escapeCsvCell(value) {
-  const str = String(value ?? '');
+function neutralizeFormula(str) {
+  if (/^[=+\-@\t\r]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
+function escapeCsvCell(value, { isNumeric = false } = {}) {
+  let str = String(value ?? '');
+  if (!isNumeric) {
+    str = neutralizeFormula(str);
+  }
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -52,7 +62,7 @@ export async function generateCsvReport(userId, filters = {}) {
     const line = [
       escapeCsvCell(dateStr),
       escapeCsvCell(tx.category),
-      escapeCsvCell(minorToMajor(tx.amountMinor).toFixed(2)),
+      escapeCsvCell(minorToMajor(tx.amountMinor).toFixed(2), { isNumeric: true }),
       escapeCsvCell(tx.type),
       escapeCsvCell(tx.paymentMethod),
       escapeCsvCell(tx.description),

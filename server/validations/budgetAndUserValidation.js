@@ -14,9 +14,7 @@ const limitField = z
   .transform((val) => Number(val));
 
 export const createBudgetSchema = z.object({
-  category: z.enum(BUDGET_CATEGORIES, {
-    errorMap: () => ({ message: 'Invalid budget category' }),
-  }),
+  category: z.enum(BUDGET_CATEGORIES, { message: 'Invalid budget category' }),
   limit: limitField,
   month: z.coerce.number().int().min(1).max(12),
   year: z.coerce.number().int().min(2000).max(2100),
@@ -36,7 +34,8 @@ export const updateBudgetSchema = z
 export const updateProfileSchema = z
   .object({
     name: z.string().trim().min(2).max(80).optional(),
-    email: z.string().trim().email('Please provide a valid email').toLowerCase().optional(),
+    email: z.string().trim().max(120).email('Please provide a valid email').toLowerCase().optional(),
+    currentPassword: z.string().max(128).optional(),
     currency: z.enum(Object.keys(CURRENCIES)).optional(),
     dateFormat: z.enum(DATE_FORMATS).optional(),
     theme: z.enum(THEMES).optional(),
@@ -53,19 +52,20 @@ export const updateProfileSchema = z
   });
 
 export const verifyEmailSchema = z.object({
-  token: z.string().min(6, 'Verification token is required'),
+  token: z.string().min(6, 'Verification token is required').max(256),
 });
 
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Current password is required'),
+    currentPassword: z.string().min(1, 'Current password is required').max(128),
     newPassword: z
       .string()
       .min(8, 'New password must be at least 8 characters')
       .max(128)
-      .regex(/[A-Za-z]/, 'Password must contain at least one letter')
+      .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+      .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
       .regex(/\d/, 'Password must contain at least one number'),
-    confirmPassword: z.string(),
+    confirmPassword: z.string().max(128),
   })
   .refine((d) => d.newPassword === d.confirmPassword, {
     message: 'Passwords do not match',

@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { LoginAttempt } from '../models/LoginAttempt.js';
 import { PasswordReset } from '../models/PasswordReset.js';
 import { RefreshToken } from '../models/RefreshToken.js';
 import { User } from '../models/User.js';
@@ -12,6 +13,10 @@ import {
   verifyRefreshToken,
 } from '../utils/tokens.js';
 
+const MAX_FAILED_LOGINS = 5;
+const LOCK_DURATION_MS = 15 * 60 * 1000;
+const ATTEMPT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 async function issueTokenPair(user, meta = {}) {
   const tokenId = generateOpaqueToken(16);
   const accessToken = signAccessToken(user._id);
@@ -21,11 +26,37 @@ async function issueTokenPair(user, meta = {}) {
     userId: user._id,
     tokenHash: hashToken(refreshToken),
     expiresAt: new Date(Date.now() + env.refreshTokenMaxAgeMs),
-    userAgent: meta.userAgent || '',
+    userAgent: (meta.userAgent || '').slice(0, 256),
     ip: meta.ip || '',
   });
 
   return { accessToken, refreshToken };
+}
+
+async function recordFailedLogin(emailHash) {
+  const now = new Date();
+  let record = await LoginAttempt.findOne({ emailHash });
+  if (!record) {
+    record = new LoginAttempt({
+      emailHash,
+      attempts: 1,
+      lastAttemptAt: now,
+      expiresAt: new Date(now.getTime() + ATTEMPT_WINDOW_MS),
+    });
+  } else {
+    if (record.lockUntil && record.lockUntil <= now) {
+      record.attempts = 0;
+      record.lockUntil = null;
+    }
+    record.attempts += 1;
+    record.lastAttemptAt = now;
+    record.expiresAt = new Date(now.getTime() + ATTEMPT_WINDOW_MS);
+  }
+
+  if (record.attempts >= MAX_FAILED_LOGINS) {
+    record.lockUntil = new Date(now.getTime() + LOCK_DURATION_MS);
+  }
+  await record.save();
 }
 
 export async function registerUser({ name, email, password }, meta = {}) {
@@ -45,14 +76,35 @@ export async function registerUser({ name, email, password }, meta = {}) {
 }
 
 export async function loginUser({ email, password }, meta = {}) {
+  const emailHash = hashToken(email.toLowerCase());
+  const attemptRecord = await LoginAttempt.findOne({ emailHash });
+  const now = new Date();
+
+  if (attemptRecord?.lockUntil && attemptRecord.lockUntil > now) {
+    throw new ApiError(
+      429,
+      'Too many failed login attempts. Please try again after 15 minutes.'
+    );
+  }
+
   const user = await User.findOne({ email }).select('+password');
-  if (!user) {
+  const isValid = user ? await user.comparePassword(password) : false;
+
+  if (!user || !isValid) {
+    await recordFailedLogin(emailHash);
+    // Check if this failure triggered the lockout
+    const updated = await LoginAttempt.findOne({ emailHash });
+    if (updated?.lockUntil && updated.lockUntil > now) {
+      throw new ApiError(
+        429,
+        'Too many failed login attempts. Please try again after 15 minutes.'
+      );
+    }
     throw new ApiError(401, 'Invalid email or password');
   }
 
-  const isValid = await user.comparePassword(password);
-  if (!isValid) {
-    throw new ApiError(401, 'Invalid email or password');
+  if (attemptRecord) {
+    await LoginAttempt.deleteOne({ emailHash });
   }
 
   const tokens = await issueTokenPair(user, meta);
@@ -74,8 +126,21 @@ export async function refreshSession(rawRefreshToken, meta = {}) {
   const tokenHash = hashToken(rawRefreshToken);
   const stored = await RefreshToken.findOne({ tokenHash });
 
-  if (!stored || stored.revokedAt || stored.expiresAt <= new Date()) {
+  if (!stored) {
     throw new ApiError(401, 'Refresh token is no longer valid');
+  }
+
+  // Refresh-token reuse detection: revoke the entire active session family
+  if (stored.revokedAt) {
+    await RefreshToken.updateMany(
+      { userId: stored.userId, revokedAt: null },
+      { $set: { revokedAt: new Date() } }
+    );
+    throw new ApiError(401, 'Refresh token reuse detected. All sessions revoked.');
+  }
+
+  if (stored.expiresAt <= new Date()) {
+    throw new ApiError(401, 'Refresh token has expired');
   }
 
   const user = await User.findById(decoded.sub);
@@ -103,7 +168,7 @@ export async function logoutSession(rawRefreshToken) {
 export async function requestPasswordReset(email) {
   const user = await User.findOne({ email });
   if (!user) {
-    // Do not leak email existence
+    // Identical response to prevent email enumeration
     return { sent: true };
   }
 
@@ -128,10 +193,12 @@ export async function requestPasswordReset(email) {
     html: `<p>You requested a password reset for your FinPulse account.</p><p><a href="${resetUrl}">Reset Password</a> (valid for 15 minutes)</p>`,
   });
 
+  const exposeDevToken =
+    (env.isTest || env.nodeEnv === 'development') && !env.emailHost;
+
   return {
     sent: true,
-    // Only expose previewToken in non-production when SMTP isn't configured for easy local testing
-    ...(env.nodeEnv !== 'production' && !env.emailHost ? { devResetToken: rawToken } : {}),
+    ...(exposeDevToken ? { devResetToken: rawToken } : {}),
   };
 }
 
@@ -158,11 +225,14 @@ export async function resetUserPassword({ token, password }) {
   record.usedAt = new Date();
   await record.save();
 
-  // Revoke all active refresh sessions
-  await RefreshToken.updateMany(
-    { userId: user._id, revokedAt: null },
-    { $set: { revokedAt: new Date() } }
-  );
+  // Revoke all active refresh sessions and clear any login lockout
+  await Promise.all([
+    RefreshToken.updateMany(
+      { userId: user._id, revokedAt: null },
+      { $set: { revokedAt: new Date() } }
+    ),
+    LoginAttempt.deleteOne({ emailHash: hashToken(user.email.toLowerCase()) }),
+  ]);
 
   return { reset: true };
 }

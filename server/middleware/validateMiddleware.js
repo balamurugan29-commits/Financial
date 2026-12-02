@@ -15,6 +15,31 @@ export function validateBody(schema) {
   };
 }
 
+export function validateQuery(schema) {
+  return (req, _res, next) => {
+    const parsed = schema.safeParse(req.query);
+    if (!parsed.success) {
+      const details = parsed.error.issues.map((issue) => ({
+        field: issue.path.join('.'),
+        message: issue.message,
+      }));
+      return next(new ApiError(400, details[0]?.message || 'Invalid query parameters', details));
+    }
+    req.query = parsed.data;
+    return next();
+  };
+}
+
+export function validateObjectId(paramName = 'id') {
+  return (req, _res, next) => {
+    const value = req.params?.[paramName];
+    if (typeof value !== 'string' || !/^[a-fA-F0-9]{24}$/.test(value)) {
+      return next(new ApiError(400, `Invalid ${paramName} identifier`));
+    }
+    return next();
+  };
+}
+
 /**
  * Recursively strip MongoDB operator keys ($...) and prototype pollution keys
  * from user-supplied objects to prevent NoSQL injection.

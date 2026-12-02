@@ -1,7 +1,11 @@
 import { env } from '../config/env.js';
+import {
+  CSRF_COOKIE_NAME,
+  REFRESH_COOKIE_NAME,
+  getCsrfCookieOptions,
+  setCsrfCookie,
+} from '../middleware/csrfMiddleware.js';
 import * as authService from '../services/authService.js';
-
-const REFRESH_COOKIE_NAME = 'finpulse_refresh_token';
 
 function getCookieOptions() {
   return {
@@ -11,6 +15,14 @@ function getCookieOptions() {
     path: '/api/auth',
     maxAge: env.refreshTokenMaxAgeMs,
   };
+}
+
+export function getCsrfToken(_req, res) {
+  const csrfToken = setCsrfCookie(res);
+  res.status(200).json({
+    success: true,
+    data: { csrfToken },
+  });
 }
 
 export async function register(req, res, next) {
@@ -24,10 +36,11 @@ export async function register(req, res, next) {
     );
 
     res.cookie(REFRESH_COOKIE_NAME, refreshToken, getCookieOptions());
+    const csrfToken = setCsrfCookie(res);
     res.status(201).json({
       success: true,
       message: 'Account created successfully',
-      data: { user, accessToken },
+      data: { user, accessToken, csrfToken },
     });
   } catch (err) {
     next(err);
@@ -45,10 +58,11 @@ export async function login(req, res, next) {
     );
 
     res.cookie(REFRESH_COOKIE_NAME, refreshToken, getCookieOptions());
+    const csrfToken = setCsrfCookie(res);
     res.status(200).json({
       success: true,
       message: 'Logged in successfully',
-      data: { user, accessToken },
+      data: { user, accessToken, csrfToken },
     });
   } catch (err) {
     next(err);
@@ -67,9 +81,10 @@ export async function refresh(req, res, next) {
     );
 
     res.cookie(REFRESH_COOKIE_NAME, refreshToken, getCookieOptions());
+    const csrfToken = setCsrfCookie(res);
     res.status(200).json({
       success: true,
-      data: { user, accessToken },
+      data: { user, accessToken, csrfToken },
     });
   } catch (err) {
     res.clearCookie(REFRESH_COOKIE_NAME, { ...getCookieOptions(), maxAge: undefined });
@@ -82,6 +97,7 @@ export async function logout(req, res, next) {
     const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
     await authService.logoutSession(rawRefreshToken);
     res.clearCookie(REFRESH_COOKIE_NAME, { ...getCookieOptions(), maxAge: undefined });
+    res.clearCookie(CSRF_COOKIE_NAME, { ...getCsrfCookieOptions(), maxAge: undefined });
     res.status(200).json({
       success: true,
       message: 'Logged out successfully',

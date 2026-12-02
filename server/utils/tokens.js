@@ -2,8 +2,14 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
+const JWT_ISSUER = 'finpulse-api';
+const JWT_AUDIENCE = 'finpulse-client';
+
 export function signAccessToken(userId) {
   return jwt.sign({ sub: String(userId), type: 'access' }, env.jwtAccessSecret, {
+    algorithm: 'HS256',
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
     expiresIn: env.accessTokenExpiresIn,
   });
 }
@@ -12,21 +18,34 @@ export function signRefreshToken(userId, tokenId) {
   return jwt.sign(
     { sub: String(userId), jti: tokenId, type: 'refresh' },
     env.jwtRefreshSecret,
-    { expiresIn: env.refreshTokenExpiresIn }
+    {
+      algorithm: 'HS256',
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+      expiresIn: env.refreshTokenExpiresIn,
+    }
   );
 }
 
 export function verifyAccessToken(token) {
-  const decoded = jwt.verify(token, env.jwtAccessSecret);
-  if (decoded.type !== 'access') {
+  const decoded = jwt.verify(token, env.jwtAccessSecret, {
+    algorithms: ['HS256'],
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+  });
+  if (decoded.type !== 'access' || !decoded.sub) {
     throw new Error('Invalid token type');
   }
   return decoded;
 }
 
 export function verifyRefreshToken(token) {
-  const decoded = jwt.verify(token, env.jwtRefreshSecret);
-  if (decoded.type !== 'refresh') {
+  const decoded = jwt.verify(token, env.jwtRefreshSecret, {
+    algorithms: ['HS256'],
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+  });
+  if (decoded.type !== 'refresh' || !decoded.sub || !decoded.jti) {
     throw new Error('Invalid token type');
   }
   return decoded;
@@ -37,5 +56,5 @@ export function generateOpaqueToken(bytes = 32) {
 }
 
 export function hashToken(rawToken) {
-  return crypto.createHash('sha256').update(rawToken).digest('hex');
+  return crypto.createHash('sha256').update(String(rawToken)).digest('hex');
 }

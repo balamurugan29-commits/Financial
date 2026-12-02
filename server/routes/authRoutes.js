@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as authController from '../controllers/authController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
+import { verifyCsrf } from '../middleware/csrfMiddleware.js';
 import { authRateLimiter } from '../middleware/rateLimitMiddleware.js';
 import { validateBody } from '../middleware/validateMiddleware.js';
 import {
@@ -12,10 +13,11 @@ import {
 
 const router = Router();
 
+router.get('/csrf', authController.getCsrfToken);
 router.post('/register', authRateLimiter, validateBody(registerSchema), authController.register);
 router.post('/login', authRateLimiter, validateBody(loginSchema), authController.login);
-router.post('/logout', authController.logout);
-router.post('/refresh', authController.refresh);
+router.post('/logout', verifyCsrf, authController.logout);
+router.post('/refresh', verifyCsrf, authController.refresh);
 router.post(
   '/forgot-password',
   authRateLimiter,

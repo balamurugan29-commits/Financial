@@ -19,17 +19,35 @@ export function ProfilePage() {
     defaultValues: {
       name: user?.name || '',
       email: user?.email || '',
+      currentPassword: '',
     },
   });
+
+  const watchedEmail = profileForm.watch('email');
+  const emailChanged =
+    Boolean(watchedEmail) &&
+    watchedEmail.trim().toLowerCase() !== (user?.email || '').toLowerCase();
 
   const passwordForm = useForm({
     resolver: zodResolver(changePasswordSchema),
   });
 
   async function onUpdateProfile(values) {
+    if (emailChanged && !values.currentPassword) {
+      profileForm.setError('currentPassword', {
+        message: 'Current password is required to change your email address',
+      });
+      return;
+    }
+    const payload = { name: values.name };
+    if (emailChanged) {
+      payload.email = values.email;
+      payload.currentPassword = values.currentPassword;
+    }
     try {
-      const res = await userApi.updateProfile(values);
+      const res = await userApi.updateProfile(payload);
       updateUser(res.data.user);
+      profileForm.setValue('currentPassword', '');
       if (res.data.emailVerificationPending) {
         toast.success('Verification sent to your new email address');
         if (res.data.devEmailVerificationToken) {
@@ -139,9 +157,29 @@ export function ProfilePage() {
               </p>
             )}
             <p className="mt-1 text-xs text-slate-500">
-              Changing your email requires verification before the new address takes effect.
+              Changing your email requires your current password and email verification.
             </p>
           </div>
+
+          {emailChanged && (
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
+                Current Password (Re-authentication required)
+              </label>
+              <input
+                type="password"
+                autoComplete="current-password"
+                placeholder="Confirm your current password"
+                {...profileForm.register('currentPassword')}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+              />
+              {profileForm.formState.errors.currentPassword && (
+                <p className="mt-1 text-xs text-red-500">
+                  {profileForm.formState.errors.currentPassword.message}
+                </p>
+              )}
+            </div>
+          )}
 
           <button
             type="submit"

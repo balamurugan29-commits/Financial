@@ -6,6 +6,7 @@ import app from '../app.js';
 import { connectDB, disconnectDB } from '../config/db.js';
 import { env } from '../config/env.js';
 import { Budget } from '../models/Budget.js';
+import { LoginAttempt } from '../models/LoginAttempt.js';
 import { Notification } from '../models/Notification.js';
 import { PasswordReset } from '../models/PasswordReset.js';
 import { RefreshToken } from '../models/RefreshToken.js';
@@ -29,6 +30,7 @@ describe('FinPulse Backend API Integration Tests', () => {
       RefreshToken.deleteMany({}),
       PasswordReset.deleteMany({}),
       Notification.deleteMany({}),
+      LoginAttempt.deleteMany({}),
     ]);
   });
 
@@ -98,23 +100,28 @@ describe('FinPulse Backend API Integration Tests', () => {
     it('supports refresh token rotation, logout, and password reset', async () => {
       const reg = await registerUser();
       const cookies = reg.headers['set-cookie'];
+      const csrfToken = reg.body.data.csrfToken;
 
       const refreshRes = await request(app)
         .post('/api/auth/refresh')
-        .set('Cookie', cookies);
+        .set('Cookie', cookies)
+        .set('X-CSRF-Token', csrfToken);
       expect(refreshRes.status).toBe(200);
       expect(refreshRes.body.data.accessToken).toBeTruthy();
 
       const newCookies = refreshRes.headers['set-cookie'];
+      const newCsrfToken = refreshRes.body.data.csrfToken;
       const logoutRes = await request(app)
         .post('/api/auth/logout')
-        .set('Cookie', newCookies);
+        .set('Cookie', newCookies)
+        .set('X-CSRF-Token', newCsrfToken);
       expect(logoutRes.status).toBe(200);
 
       // Reusing revoked refresh token fails
       const afterLogout = await request(app)
         .post('/api/auth/refresh')
-        .set('Cookie', newCookies);
+        .set('Cookie', newCookies)
+        .set('X-CSRF-Token', newCsrfToken);
       expect(afterLogout.status).toBe(401);
 
       // Forgot + reset password

@@ -1,12 +1,17 @@
 import { Router } from 'express';
 import * as reportAndUserController from '../controllers/reportAndUserController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
-import { validateBody } from '../middleware/validateMiddleware.js';
+import {
+  validateBody,
+  validateObjectId,
+  validateQuery,
+} from '../middleware/validateMiddleware.js';
 import {
   changePasswordSchema,
   updateProfileSchema,
   verifyEmailSchema,
 } from '../validations/budgetAndUserValidation.js';
+import { reportExportQuerySchema } from '../validations/queryValidation.js';
 
 export const userRouter = Router();
 userRouter.use(authenticate);
@@ -27,9 +32,21 @@ userRouter.put(
   reportAndUserController.changePassword
 );
 userRouter.get('/notifications', reportAndUserController.getNotifications);
-userRouter.put('/notifications/:id/read', reportAndUserController.readNotification);
+userRouter.put(
+  '/notifications/:id/read',
+  validateObjectId('id'),
+  reportAndUserController.readNotification
+);
 
 export const reportRouter = Router();
 reportRouter.use(authenticate);
-reportRouter.get('/export/csv', reportAndUserController.exportCsv);
-reportRouter.get('/export/pdf', reportAndUserController.exportPdf);
+reportRouter.get(
+  '/export/csv',
+  validateQuery(reportExportQuerySchema),
+  reportAndUserController.exportCsv
+);
+reportRouter.get(
+  '/export/pdf',
+  validateQuery(reportExportQuerySchema),
+  reportAndUserController.exportPdf
+);

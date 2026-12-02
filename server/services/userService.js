@@ -13,7 +13,11 @@ export async function getUserProfile(userId) {
 }
 
 export async function updateUserProfile(userId, updates) {
-  const user = await User.findById(userId);
+  const isChangingEmail = Boolean(updates.email);
+  const user = isChangingEmail
+    ? await User.findById(userId).select('+password')
+    : await User.findById(userId);
+
   if (!user) throw new ApiError(404, 'User not found');
 
   if (updates.name !== undefined) user.name = updates.name;
@@ -32,6 +36,14 @@ export async function updateUserProfile(userId, updates) {
   let devEmailVerificationToken = null;
 
   if (updates.email && updates.email !== user.email) {
+    if (!updates.currentPassword) {
+      throw new ApiError(400, 'Current password is required to change email address');
+    }
+    const passwordOk = await user.comparePassword(updates.currentPassword);
+    if (!passwordOk) {
+      throw new ApiError(401, 'Current password is incorrect');
+    }
+
     const existing = await User.findOne({ email: updates.email });
     if (existing) {
       throw new ApiError(409, 'Email is already in use by another account');
@@ -50,7 +62,9 @@ export async function updateUserProfile(userId, updates) {
       html: `<p>Use this verification token within 30 minutes to confirm your new email address:</p><p><strong>${rawToken}</strong></p>`,
     });
 
-    if (env.nodeEnv !== 'production' && !env.emailHost) {
+    const exposeDevToken =
+      (env.isTest || env.nodeEnv === 'development') && !env.emailHost;
+    if (exposeDevToken) {
       devEmailVerificationToken = rawToken;
     }
   }

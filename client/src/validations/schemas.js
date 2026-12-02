@@ -8,16 +8,20 @@ import {
   PAYMENT_METHODS,
 } from '../utils/constants.js';
 
+const strongPasswordRule = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128, 'Password is too long')
+  .regex(/[A-Z]/, 'Password must include at least one uppercase letter')
+  .regex(/[a-z]/, 'Password must include at least one lowercase letter')
+  .regex(/\d/, 'Password must include at least one number');
+
 export const registerSchema = z
   .object({
     name: z.string().trim().min(2, 'Full name must be at least 2 characters').max(80),
-    email: z.string().trim().email('Please enter a valid email address'),
-    password: z
-      .string()
-      .min(8, 'Password must be at least 8 characters')
-      .regex(/[A-Za-z]/, 'Password must include at least one letter')
-      .regex(/\d/, 'Password must include at least one number'),
-    confirmPassword: z.string(),
+    email: z.string().trim().max(120).email('Please enter a valid email address'),
+    password: strongPasswordRule,
+    confirmPassword: z.string().max(128),
   })
   .refine((d) => d.password === d.confirmPassword, {
     message: 'Passwords do not match',
@@ -25,23 +29,19 @@ export const registerSchema = z
   });
 
 export const loginSchema = z.object({
-  email: z.string().trim().email('Please enter a valid email address'),
-  password: z.string().min(1, 'Password is required'),
+  email: z.string().trim().max(120).email('Please enter a valid email address'),
+  password: z.string().min(1, 'Password is required').max(128),
 });
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().trim().email('Please enter a valid email address'),
+  email: z.string().trim().max(120).email('Please enter a valid email address'),
 });
 
 export const resetPasswordSchema = z
   .object({
-    token: z.string().min(10, 'Reset token is required'),
-    password: z
-      .string()
-      .min(8, 'Password must be at least 8 characters')
-      .regex(/[A-Za-z]/, 'Password must include at least one letter')
-      .regex(/\d/, 'Password must include at least one number'),
-    confirmPassword: z.string(),
+    token: z.string().min(10, 'Reset token is required').max(256),
+    password: strongPasswordRule,
+    confirmPassword: z.string().max(128),
   })
   .refine((d) => d.password === d.confirmPassword, {
     message: 'Passwords do not match',
@@ -54,12 +54,12 @@ export const transactionSchema = z
     amount: z
       .string()
       .trim()
-      .refine((v) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0, {
+      .refine((v) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0 && Number(v) <= 1e9, {
         message: 'Enter a valid positive amount (up to 2 decimals)',
       }),
-    category: z.string().min(1, 'Category is required'),
+    category: z.string().min(1, 'Category is required').max(60),
     description: z.string().trim().min(1, 'Description is required').max(200),
-    date: z.string().min(1, 'Date is required'),
+    date: z.string().min(1, 'Date is required').max(40),
     paymentMethod: z.enum(PAYMENT_METHODS),
     notes: z.string().trim().max(500).optional().default(''),
   })
@@ -67,7 +67,7 @@ export const transactionSchema = z
     const valid = data.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
     if (!valid.includes(data.category)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `Select a valid ${data.type} category`,
         path: ['category'],
       });
@@ -79,7 +79,7 @@ export const budgetSchema = z.object({
   limit: z
     .string()
     .trim()
-    .refine((v) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0, {
+    .refine((v) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0 && Number(v) <= 1e9, {
       message: 'Enter a valid positive budget limit',
     }),
   month: z.coerce.number().int().min(1).max(12),
@@ -88,7 +88,8 @@ export const budgetSchema = z.object({
 
 export const profileSchema = z.object({
   name: z.string().trim().min(2, 'Full name must be at least 2 characters').max(80),
-  email: z.string().trim().email('Please enter a valid email address'),
+  email: z.string().trim().max(120).email('Please enter a valid email address'),
+  currentPassword: z.string().max(128).optional().default(''),
 });
 
 export const settingsSchema = z.object({
@@ -104,13 +105,9 @@ export const settingsSchema = z.object({
 
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Current password is required'),
-    newPassword: z
-      .string()
-      .min(8, 'New password must be at least 8 characters')
-      .regex(/[A-Za-z]/, 'Must include at least one letter')
-      .regex(/\d/, 'Must include at least one number'),
-    confirmPassword: z.string(),
+    currentPassword: z.string().min(1, 'Current password is required').max(128),
+    newPassword: strongPasswordRule,
+    confirmPassword: z.string().max(128),
   })
   .refine((d) => d.newPassword === d.confirmPassword, {
     message: 'Passwords do not match',

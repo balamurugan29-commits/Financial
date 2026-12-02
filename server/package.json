@@ -21,14 +21,14 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",
     "morgan": "^1.10.0",
-    "nodemailer": "^6.10.0",
+    "nodemailer": "^10.6.3",
     "pdfkit": "^0.16.0",
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "mongodb-memory-server": "^10.1.4",
-    "nodemon": "^3.1.9",
+    "nodemon": "^3.1.14",
     "supertest": "^7.0.0",
-    "vitest": "^3.0.7"
+    "vitest": "^5.1.2"
   }
 }

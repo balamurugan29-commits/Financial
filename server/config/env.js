@@ -10,6 +10,15 @@ if (isProduction) {
   if (missing.length > 0) {
     throw new Error(`Missing required production environment variables: ${missing.join(', ')}`);
   }
+  if (
+    process.env.JWT_ACCESS_SECRET.length < 32 ||
+    process.env.JWT_REFRESH_SECRET.length < 32
+  ) {
+    throw new Error('JWT secrets must be at least 32 characters in production.');
+  }
+  if (process.env.JWT_ACCESS_SECRET === process.env.JWT_REFRESH_SECRET) {
+    throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct.');
+  }
 }
 
 export const env = {

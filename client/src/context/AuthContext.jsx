@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { setAccessToken, setSessionExpiredHandler } from '../services/api.js';
+import { setAccessToken, setCsrfToken, setSessionExpiredHandler } from '../services/api.js';
 import { authApi } from '../services/financeApi.js';
 
 const AuthContext = createContext(null);
@@ -80,6 +80,7 @@ export function AuthProvider({ children }) {
       await authApi.logout();
     } finally {
       setAccessToken(null);
+      setCsrfToken(null);
       setUser(null);
     }
   }, []);

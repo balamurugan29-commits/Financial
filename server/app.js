@@ -13,17 +13,45 @@ import budgetRoutes from './routes/budgetRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import transactionRoutes from './routes/transactionRoutes.js';
 import { reportRouter, userRouter } from './routes/userAndReportRoutes.js';
+import { ApiError } from './utils/ApiError.js';
+
+const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']);
 
 export function createApp() {
   const app = express();
 
   app.set('trust proxy', 1);
+  app.disable('x-powered-by');
 
   app.use(
     helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          baseUri: ["'none'"],
+          formAction: ["'none'"],
+        },
+      },
+      frameguard: { action: 'deny' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      hsts: env.isProduction
+        ? { maxAge: 31536000, includeSubDomains: true, preload: true }
+        : false,
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     })
   );
+
+  app.use((req, res, next) => {
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
+    );
+    if (!ALLOWED_METHODS.has(req.method)) {
+      return next(new ApiError(405, `HTTP method ${req.method} is not allowed`));
+    }
+    return next();
+  });
 
   app.use(
     cors({
@@ -38,11 +66,11 @@ export function createApp() {
         ) {
           return callback(null, true);
         }
-        return callback(new Error(`Origin ${origin} is not allowed by CORS`));
+        return callback(new ApiError(403, `Origin ${origin} is not allowed by CORS`));
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
     })
   );
 
@@ -50,8 +78,19 @@ export function createApp() {
     app.use(morgan(env.isProduction ? 'combined' : 'dev'));
   }
 
-  app.use(express.json({ limit: '1mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+  // Enforce JSON Content-Type on state-changing requests that send a payload
+  app.use((req, _res, next) => {
+    if (['POST', 'PUT', 'PATCH'].includes(req.method)) {
+      const contentLength = Number(req.headers['content-length'] || 0);
+      if (contentLength > 0 && !req.is('application/json')) {
+        return next(new ApiError(415, 'Content-Type must be application/json'));
+      }
+    }
+    return next();
+  });
+
+  app.use(express.json({ limit: '100kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   app.use(cookieParser());
   app.use(sanitizeRequest);
 
