@@ -1,5 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { setAccessToken, setCsrfToken, setSessionExpiredHandler } from '../services/api.js';
+import {
+  getCsrfToken,
+  setAccessToken,
+  setCsrfToken,
+  setSessionExpiredHandler,
+} from '../services/api.js';
 import { authApi } from '../services/financeApi.js';
 
 const AuthContext = createContext(null);
@@ -41,6 +46,10 @@ export function AuthProvider({ children }) {
     let mounted = true;
     async function restoreSession() {
       try {
+        if (!getCsrfToken() && authApi.csrf) {
+          const csrfToken = await authApi.csrf();
+          setCsrfToken(csrfToken);
+        }
         const data = await authApi.refresh();
         if (mounted && data?.accessToken) {
           setAccessToken(data.accessToken);

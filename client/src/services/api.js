@@ -77,19 +77,26 @@ api.interceptors.response.use(
       originalRequest._retry = true;
       try {
         if (!refreshPromise) {
-          const csrf = getCsrfToken();
-          refreshPromise = axios
-            .post(
+          refreshPromise = (async () => {
+            let csrf = getCsrfToken();
+            if (!csrf) {
+              const csrfRes = await axios.get(`${API_BASE_URL}/auth/csrf`, {
+                withCredentials: true,
+              });
+              csrf = csrfRes.data?.data?.csrfToken;
+              if (csrf) setCsrfToken(csrf);
+            }
+            return axios.post(
               `${API_BASE_URL}/auth/refresh`,
               {},
               {
                 withCredentials: true,
                 headers: csrf ? { 'X-CSRF-Token': csrf } : {},
               }
-            )
-            .finally(() => {
-              refreshPromise = null;
-            });
+            );
+          })().finally(() => {
+            refreshPromise = null;
+          });
         }
         const refreshRes = await refreshPromise;
         const newToken = refreshRes.data?.data?.accessToken;
