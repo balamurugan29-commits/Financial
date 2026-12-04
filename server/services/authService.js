@@ -17,7 +17,7 @@ const MAX_FAILED_LOGINS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
 const ATTEMPT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-async function issueTokenPair(user, meta = {}) {
+export async function issueTokenPair(user, meta = {}) {
   const tokenId = generateOpaqueToken(16);
   const accessToken = signAccessToken(user._id);
   const refreshToken = signRefreshToken(user._id, tokenId);

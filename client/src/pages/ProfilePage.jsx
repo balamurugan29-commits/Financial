@@ -4,7 +4,11 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext.jsx';
-import { getApiErrorMessage } from '../services/api.js';
+import {
+  getApiErrorMessage,
+  setAccessToken,
+  setCsrfToken,
+} from '../services/api.js';
 import { userApi } from '../services/financeApi.js';
 import { changePasswordSchema, profileSchema } from '../validations/schemas.js';
 
@@ -80,7 +84,9 @@ export function ProfilePage() {
 
   async function onChangePassword(values) {
     try {
-      await userApi.changePassword(values);
+      const res = await userApi.changePassword(values);
+      if (res?.data?.accessToken) setAccessToken(res.data.accessToken);
+      if (res?.data?.csrfToken) setCsrfToken(res.data.csrfToken);
       passwordForm.reset();
       toast.success('Password changed successfully');
     } catch (err) {

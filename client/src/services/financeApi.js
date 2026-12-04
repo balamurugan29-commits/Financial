@@ -1,11 +1,11 @@
-import api from './api.js';
+import api, { refreshAuthSession } from './api.js';
 
 export const authApi = {
   csrf: () => api.get('/auth/csrf').then((r) => r.data.data.csrfToken),
   register: (payload) => api.post('/auth/register', payload).then((r) => r.data.data),
   login: (payload) => api.post('/auth/login', payload).then((r) => r.data.data),
   logout: () => api.post('/auth/logout').then((r) => r.data),
-  refresh: () => api.post('/auth/refresh').then((r) => r.data.data),
+  refresh: () => refreshAuthSession(),
   me: () => api.get('/auth/me').then((r) => r.data.data),
   forgotPassword: (email) =>
     api.post('/auth/forgot-password', { email }).then((r) => r.data),

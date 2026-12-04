@@ -3,7 +3,7 @@ import { env } from '../config/env.js';
 
 export const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: env.isTest ? 500 : 30,
+  max: env.isTest ? 500 : env.isProduction ? 30 : 120,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -14,7 +14,7 @@ export const authRateLimiter = rateLimit({
 
 export const apiRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: env.isTest ? 2000 : 500,
+  max: env.isProduction ? 500 : 2000,
   standardHeaders: true,
   legacyHeaders: false,
   message: {

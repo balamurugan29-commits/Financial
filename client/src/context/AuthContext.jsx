@@ -46,10 +46,6 @@ export function AuthProvider({ children }) {
     let mounted = true;
     async function restoreSession() {
       try {
-        if (!getCsrfToken() && authApi.csrf) {
-          const csrfToken = await authApi.csrf();
-          setCsrfToken(csrfToken);
-        }
         const data = await authApi.refresh();
         if (mounted && data?.accessToken) {
           setAccessToken(data.accessToken);

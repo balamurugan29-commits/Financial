@@ -1,3 +1,5 @@
+import { env } from '../config/env.js';
+import { REFRESH_COOKIE_NAME, setCsrfCookie } from '../middleware/csrfMiddleware.js';
 import * as reportService from '../services/reportService.js';
 import * as userService from '../services/userService.js';
 
@@ -64,10 +66,26 @@ export async function verifyEmail(req, res, next) {
 
 export async function changePassword(req, res, next) {
   try {
-    await userService.changeUserPassword(req.userId, req.body);
+    const { accessToken, refreshToken } = await userService.changeUserPassword(
+      req.userId,
+      req.body,
+      {
+        userAgent: req.get('user-agent'),
+        ip: req.ip,
+      }
+    );
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
+      httpOnly: true,
+      secure: env.isProduction,
+      sameSite: env.isProduction ? 'none' : 'lax',
+      path: '/api/auth',
+      maxAge: env.refreshTokenMaxAgeMs,
+    });
+    const csrfToken = setCsrfCookie(res);
     res.status(200).json({
       success: true,
       message: 'Password changed successfully',
+      data: { accessToken, csrfToken },
     });
   } catch (err) {
     next(err);

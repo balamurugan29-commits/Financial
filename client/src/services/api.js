@@ -34,6 +34,40 @@ export function setSessionExpiredHandler(handler) {
   onSessionExpired = handler;
 }
 
+/**
+ * Single-flight refresh helper prevents concurrent or React StrictMode double
+ * /api/auth/refresh calls from triggering false refresh-token reuse revocation.
+ */
+export async function refreshAuthSession() {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      let csrf = getCsrfToken();
+      if (!csrf) {
+        const csrfRes = await axios.get(`${API_BASE_URL}/auth/csrf`, {
+          withCredentials: true,
+        });
+        csrf = csrfRes.data?.data?.csrfToken;
+        if (csrf) setCsrfToken(csrf);
+      }
+      const refreshRes = await axios.post(
+        `${API_BASE_URL}/auth/refresh`,
+        {},
+        {
+          withCredentials: true,
+          headers: csrf ? { 'X-CSRF-Token': csrf } : {},
+        }
+      );
+      const data = refreshRes.data?.data;
+      if (data?.csrfToken) setCsrfToken(data.csrfToken);
+      if (data?.accessToken) setAccessToken(data.accessToken);
+      return data;
+    })().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
 const api = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
@@ -76,35 +110,9 @@ api.interceptors.response.use(
     if (status === 401 && !originalRequest._retry && !isAuthRefreshOrLogin) {
       originalRequest._retry = true;
       try {
-        if (!refreshPromise) {
-          refreshPromise = (async () => {
-            let csrf = getCsrfToken();
-            if (!csrf) {
-              const csrfRes = await axios.get(`${API_BASE_URL}/auth/csrf`, {
-                withCredentials: true,
-              });
-              csrf = csrfRes.data?.data?.csrfToken;
-              if (csrf) setCsrfToken(csrf);
-            }
-            return axios.post(
-              `${API_BASE_URL}/auth/refresh`,
-              {},
-              {
-                withCredentials: true,
-                headers: csrf ? { 'X-CSRF-Token': csrf } : {},
-              }
-            );
-          })().finally(() => {
-            refreshPromise = null;
-          });
-        }
-        const refreshRes = await refreshPromise;
-        const newToken = refreshRes.data?.data?.accessToken;
-        const nextCsrf = refreshRes.data?.data?.csrfToken;
-        if (nextCsrf) setCsrfToken(nextCsrf);
-        if (newToken) {
-          setAccessToken(newToken);
-          originalRequest.headers.Authorization = `Bearer ${newToken}`;
+        const data = await refreshAuthSession();
+        if (data?.accessToken) {
+          originalRequest.headers.Authorization = `Bearer ${data.accessToken}`;
           return api(originalRequest);
         }
       } catch (refreshError) {

@@ -5,6 +5,7 @@ import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { sendEmail } from '../utils/email.js';
 import { generateOpaqueToken, hashToken } from '../utils/tokens.js';
+import { issueTokenPair } from './authService.js';
 
 export async function getUserProfile(userId) {
   const user = await User.findById(userId);
@@ -111,7 +112,11 @@ export async function verifyPendingEmail(userId, token) {
   return user.toJSON();
 }
 
-export async function changeUserPassword(userId, { currentPassword, newPassword }) {
+export async function changeUserPassword(
+  userId,
+  { currentPassword, newPassword },
+  meta = {}
+) {
   const user = await User.findById(userId).select('+password');
   if (!user) throw new ApiError(404, 'User not found');
 
@@ -123,12 +128,14 @@ export async function changeUserPassword(userId, { currentPassword, newPassword 
   user.password = newPassword;
   await user.save();
 
+  // Revoke all prior sessions, then issue a fresh rotated session for the current client
   await RefreshToken.updateMany(
     { userId: user._id, revokedAt: null },
     { $set: { revokedAt: new Date() } }
   );
 
-  return { changed: true };
+  const tokens = await issueTokenPair(user, meta);
+  return { changed: true, ...tokens };
 }
 
 export async function listUserNotifications(userId) {
