@@ -29,7 +29,7 @@ function buildDateFilter(startDate, endDate) {
   return Object.keys(range).length > 0 ? range : null;
 }
 
-export async function getDashboardSummary(userId) {
+export async function getDashboardSummary(userId, { startDate, endDate } = {}) {
   const uid = new mongoose.Types.ObjectId(userId);
   const now = new Date();
   const curMonth = now.getUTCMonth() + 1;
@@ -40,10 +40,20 @@ export async function getDashboardSummary(userId) {
 
   const curRange = getMonthRangeUtc(curMonth, curYear);
   const prevRange = getMonthRangeUtc(prevMonth, prevYear);
+  const dateFilter = buildDateFilter(startDate, endDate);
+
+  const overallMatch = { userId: uid };
+  if (dateFilter) overallMatch.date = dateFilter;
+
+  const topCatMatch = {
+    userId: uid,
+    type: 'expense',
+    date: dateFilter || { $gte: curRange.start, $lt: curRange.end },
+  };
 
   const [overallAgg, curMonthAgg, prevMonthAgg, topCatAgg, budgets] = await Promise.all([
     Transaction.aggregate([
-      { $match: { userId: uid } },
+      { $match: overallMatch },
       { $group: { _id: '$type', totalMinor: { $sum: '$amountMinor' } } },
     ]),
     Transaction.aggregate([
@@ -61,13 +71,7 @@ export async function getDashboardSummary(userId) {
       { $group: { _id: null, totalMinor: { $sum: '$amountMinor' } } },
     ]),
     Transaction.aggregate([
-      {
-        $match: {
-          userId: uid,
-          type: 'expense',
-          date: { $gte: curRange.start, $lt: curRange.end },
-        },
-      },
+      { $match: topCatMatch },
       { $group: { _id: '$category', totalMinor: { $sum: '$amountMinor' } } },
       { $sort: { totalMinor: -1 } },
       { $limit: 1 },
@@ -119,21 +123,29 @@ export async function getDashboardSummary(userId) {
       ? Number(((monthlyExpensesMinor / monthlyBudgetMinor) * 100).toFixed(1))
       : 0;
 
-  const baseIncomeForRate = monthlyIncomeMinor > 0 ? monthlyIncomeMinor : totalIncomeMinor;
-  const baseSavingsForRate =
-    monthlyIncomeMinor > 0 ? monthlySavingsMinor : currentBalanceMinor;
+  const baseIncomeForRate = dateFilter
+    ? totalIncomeMinor
+    : monthlyIncomeMinor > 0
+      ? monthlyIncomeMinor
+      : totalIncomeMinor;
+  const baseSavingsForRate = dateFilter
+    ? currentBalanceMinor
+    : monthlyIncomeMinor > 0
+      ? monthlySavingsMinor
+      : currentBalanceMinor;
   const savingsRate =
     baseIncomeForRate > 0
       ? Number(((baseSavingsForRate / baseIncomeForRate) * 100).toFixed(1))
       : 0;
 
+  const topCatBaseExpense = dateFilter ? totalExpensesMinor : monthlyExpensesMinor;
   const topCat = topCatAgg[0]
     ? {
         category: topCatAgg[0]._id,
         amount: minorToMajor(topCatAgg[0].totalMinor),
         percentage:
-          monthlyExpensesMinor > 0
-            ? Number(((topCatAgg[0].totalMinor / monthlyExpensesMinor) * 100).toFixed(1))
+          topCatBaseExpense > 0
+            ? Number(((topCatAgg[0].totalMinor / topCatBaseExpense) * 100).toFixed(1))
             : 0,
       }
     : null;
@@ -165,7 +177,7 @@ export async function getRecentTransactions(userId, limit = 6) {
   return docs.map((d) => d.toJSON());
 }
 
-export async function getDashboardCharts(userId, months = 6) {
+export async function getDashboardCharts(userId, { months = 6, startDate, endDate } = {}) {
   const uid = new mongoose.Types.ObjectId(userId);
   const safeMonths = Math.min(24, Math.max(3, Number(months) || 6));
 
@@ -173,15 +185,24 @@ export async function getDashboardCharts(userId, months = 6) {
   const startMonthDate = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (safeMonths - 1), 1)
   );
+  const dateFilter = buildDateFilter(startDate, endDate);
+
+  const categoryMatch = { userId: uid, type: 'expense' };
+  if (dateFilter) categoryMatch.date = dateFilter;
+
+  const monthlyMatch = {
+    userId: uid,
+    date: dateFilter || { $gte: startMonthDate },
+  };
 
   const [categoryRows, monthlyRows, priorBalanceAgg] = await Promise.all([
     Transaction.aggregate([
-      { $match: { userId: uid, type: 'expense' } },
+      { $match: categoryMatch },
       { $group: { _id: '$category', totalMinor: { $sum: '$amountMinor' } } },
       { $sort: { totalMinor: -1 } },
     ]),
     Transaction.aggregate([
-      { $match: { userId: uid, date: { $gte: startMonthDate } } },
+      { $match: monthlyMatch },
       {
         $group: {
           _id: {

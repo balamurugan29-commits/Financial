@@ -2,11 +2,18 @@ import * as transactionService from '../services/transactionService.js';
 
 export async function createTransaction(req, res, next) {
   try {
-    const transaction = await transactionService.createTransaction(req.userId, req.body);
-    res.status(201).json({
+    const idempotencyKey = req.get('idempotency-key') || null;
+    const { transaction, replayed } = await transactionService.createTransaction(
+      req.userId,
+      req.body,
+      idempotencyKey
+    );
+    res.status(replayed ? 200 : 201).json({
       success: true,
-      message: 'Transaction created successfully',
-      data: { transaction },
+      message: replayed
+        ? 'Duplicate request detected; returning existing transaction'
+        : 'Transaction created successfully',
+      data: { transaction, replayed },
     });
   } catch (err) {
     next(err);

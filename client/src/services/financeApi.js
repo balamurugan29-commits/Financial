@@ -16,8 +16,12 @@ export const authApi = {
 export const transactionApi = {
   list: (params) => api.get('/transactions', { params }).then((r) => r.data.data),
   getById: (id) => api.get(`/transactions/${id}`).then((r) => r.data.data.transaction),
-  create: (payload) =>
-    api.post('/transactions', payload).then((r) => r.data.data.transaction),
+  create: (payload, idempotencyKey) =>
+    api
+      .post('/transactions', payload, {
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+      })
+      .then((r) => r.data.data.transaction),
   update: (id, payload) =>
     api.put(`/transactions/${id}`, payload).then((r) => r.data.data.transaction),
   remove: (id) => api.delete(`/transactions/${id}`).then((r) => r.data),
@@ -32,13 +36,17 @@ export const budgetApi = {
 };
 
 export const dashboardApi = {
-  summary: () => api.get('/dashboard/summary').then((r) => r.data.data),
+  summary: (params) => api.get('/dashboard/summary', { params }).then((r) => r.data.data),
   recent: (limit = 6) =>
     api
       .get('/dashboard/recent-transactions', { params: { limit } })
       .then((r) => r.data.data.transactions),
-  charts: (months = 6) =>
-    api.get('/dashboard/charts', { params: { months } }).then((r) => r.data.data),
+  charts: (params = {}) =>
+    api
+      .get('/dashboard/charts', {
+        params: typeof params === 'number' ? { months: params } : { months: 6, ...params },
+      })
+      .then((r) => r.data.data),
 };
 
 export const analyticsApi = {

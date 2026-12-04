@@ -1,10 +1,43 @@
+import { IdempotencyRecord } from '../models/IdempotencyRecord.js';
 import { Transaction } from '../models/Transaction.js';
 import { ApiError } from '../utils/ApiError.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../utils/constants.js';
 import { majorToMinor } from '../utils/money.js';
+import { hashToken } from '../utils/tokens.js';
 import { evaluateBudgetAlertsForTransaction } from './budgetService.js';
 
-export async function createTransaction(userId, payload) {
+export async function createTransaction(userId, payload, idempotencyKey = null) {
+  const cleanKey =
+    typeof idempotencyKey === 'string' && idempotencyKey.trim()
+      ? idempotencyKey.trim().slice(0, 128)
+      : null;
+
+  let requestHash = null;
+  if (cleanKey) {
+    requestHash = hashToken(
+      JSON.stringify({
+        type: payload.type,
+        amount: payload.amount,
+        category: payload.category,
+        description: payload.description,
+        date: new Date(payload.date).toISOString(),
+        paymentMethod: payload.paymentMethod || 'Card',
+        notes: payload.notes || '',
+      })
+    );
+
+    const existing = await IdempotencyRecord.findOne({ userId, key: cleanKey });
+    if (existing) {
+      if (existing.requestHash !== requestHash) {
+        throw new ApiError(
+          409,
+          'Idempotency-Key was already used with a different transaction payload'
+        );
+      }
+      return { transaction: existing.responseBody, replayed: true };
+    }
+  }
+
   const amountMinor = majorToMinor(payload.amount);
 
   const tx = await Transaction.create({
@@ -22,7 +55,23 @@ export async function createTransaction(userId, payload) {
     await evaluateBudgetAlertsForTransaction(userId, tx.category, tx.date);
   }
 
-  return tx.toJSON();
+  const json = tx.toJSON();
+
+  if (cleanKey && requestHash) {
+    try {
+      await IdempotencyRecord.create({
+        userId,
+        key: cleanKey,
+        requestHash,
+        responseBody: json,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      });
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+    }
+  }
+
+  return { transaction: json, replayed: false };
 }
 
 export async function listTransactions(userId, queryParams = {}) {

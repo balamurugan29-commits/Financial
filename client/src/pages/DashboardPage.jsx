@@ -21,6 +21,8 @@ export function DashboardPage() {
   const [error, setError] = useState(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
 
   const currency = user?.currency || 'INR';
   const dateFormat = user?.dateFormat || 'DD/MM/YYYY';
@@ -29,10 +31,14 @@ export function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
+      const dateParams = {
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+      };
       const [summaryRes, recentRes, chartsRes] = await Promise.all([
-        dashboardApi.summary(),
+        dashboardApi.summary(dateParams),
         dashboardApi.recent(6),
-        dashboardApi.charts(6),
+        dashboardApi.charts({ months: 6, ...dateParams }),
       ]);
       setSummary(summaryRes);
       setRecent(recentRes);
@@ -42,7 +48,7 @@ export function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [startDate, endDate]);
 
   useEffect(() => {
     loadDashboard();
@@ -51,7 +57,9 @@ export function DashboardPage() {
   async function handleQuickAdd(values) {
     setSubmitting(true);
     try {
-      await transactionApi.create(values);
+      const idempotencyKey =
+        globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+      await transactionApi.create(values, idempotencyKey);
       toast.success('Transaction added');
       setQuickAddOpen(false);
       await loadDashboard();
@@ -73,7 +81,33 @@ export function DashboardPage() {
             Real-time snapshot of your income, expenses, budgets, and savings
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            aria-label="Dashboard start date"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          />
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            aria-label="Dashboard end date"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          />
+          {(startDate || endDate) && (
+            <button
+              type="button"
+              onClick={() => {
+                setStartDate('');
+                setEndDate('');
+              }}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+            >
+              Clear
+            </button>
+          )}
           <button
             type="button"
             onClick={loadDashboard}

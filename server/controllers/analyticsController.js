@@ -2,7 +2,7 @@ import * as analyticsService from '../services/analyticsService.js';
 
 export async function getSummary(req, res, next) {
   try {
-    const summary = await analyticsService.getDashboardSummary(req.userId);
+    const summary = await analyticsService.getDashboardSummary(req.userId, req.query);
     res.status(200).json({
       success: true,
       data: summary,
@@ -29,10 +29,7 @@ export async function getRecentTransactions(req, res, next) {
 
 export async function getCharts(req, res, next) {
   try {
-    const charts = await analyticsService.getDashboardCharts(
-      req.userId,
-      req.query.months
-    );
+    const charts = await analyticsService.getDashboardCharts(req.userId, req.query);
     res.status(200).json({
       success: true,
       data: charts,

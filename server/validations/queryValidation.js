@@ -29,12 +29,19 @@ export const listBudgetsQuerySchema = z.object({
   all: z.enum(['true', 'false']).optional(),
 });
 
+export const dashboardSummaryQuerySchema = z.object({
+  startDate: dateString.optional(),
+  endDate: dateString.optional(),
+});
+
 export const recentTransactionsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(20).optional(),
 });
 
 export const chartsQuerySchema = z.object({
   months: z.coerce.number().int().min(3).max(24).optional(),
+  startDate: dateString.optional(),
+  endDate: dateString.optional(),
 });
 
 export const analyticsOverviewQuerySchema = z.object({

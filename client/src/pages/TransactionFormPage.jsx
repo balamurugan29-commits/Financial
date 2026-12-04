@@ -43,7 +43,9 @@ export function TransactionFormPage() {
         await transactionApi.update(id, values);
         toast.success('Transaction updated');
       } else {
-        await transactionApi.create(values);
+        const idempotencyKey =
+          globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+        await transactionApi.create(values, idempotencyKey);
         toast.success('Transaction created');
       }
       navigate('/transactions');
