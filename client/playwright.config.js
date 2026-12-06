@@ -10,7 +10,7 @@ export default defineConfig({
     timeout: 10_000,
   },
   use: {
-    baseURL: 'http://localhost:5174',
+    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5173',
     viewport: { width: 1280, height: 720 },
     actionTimeout: 10_000,
     trace: 'off',
